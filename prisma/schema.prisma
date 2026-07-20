@@ -1,0 +1,163 @@
+// egzaminuszPrawkowikowski — domain model.
+// SQLite today; written to stay Postgres-portable (no sqlite-only features,
+// enums as validated strings since sqlite lacks enums).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  createdAt    DateTime @default(now())
+
+  sessions        Session[]
+  examAttempts    ExamAttempt[]
+  practiceAnswers PracticeAnswer[]
+  questionStats   UserQuestionStat[]
+  events          Event[]
+}
+
+model Session {
+  token     String   @id
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Question {
+  id          Int     @id @default(autoincrement())
+  slug        String  @unique
+  scope       String // "basic" (TAK/NIE) | "specialist" (A/B/C)
+  categories  String // csv of licence categories, e.g. "A,B,C,D,T"
+  topic       String
+  points      Int // 1 | 2 | 3 — official significance weighting
+  text        String
+  answerA     String?
+  answerB     String?
+  answerC     String?
+  correct     String // "T" | "N" | "A" | "B" | "C"
+  explanation String
+  legalBasis  String?
+  mediaUrl    String?
+  mediaType   String? // "image" | "video"
+  active      Boolean @default(true)
+
+  attemptAnswers  AttemptAnswer[]
+  practiceAnswers PracticeAnswer[]
+  stats           UserQuestionStat[]
+  aiExplanation   AiExplanation?
+
+  @@index([scope, points])
+  @@index([topic])
+}
+
+// Server-authoritative exam simulation: question order drawn at start,
+// per-question deadline enforced server-side, 25-minute global cap.
+model ExamAttempt {
+  id            String    @id @default(cuid())
+  userId        String
+  category      String    @default("B")
+  status        String    @default("in_progress") // in_progress | passed | failed | abandoned
+  questionOrder String // JSON array of question ids in served order
+  currentIndex  Int       @default(0)
+  phaseDeadline DateTime? // deadline for the currently served question
+  startedAt     DateTime  @default(now())
+  endsAt        DateTime // startedAt + 25 min
+  finishedAt    DateTime?
+  score         Int       @default(0)
+  maxScore      Int       @default(74)
+
+  user    User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  answers AttemptAnswer[]
+
+  @@index([userId, startedAt])
+}
+
+model AttemptAnswer {
+  id         Int      @id @default(autoincrement())
+  attemptId  String
+  questionId Int
+  position   Int // 0-based position in the attempt
+  given      String? // null = ran out of time / skipped
+  isCorrect  Boolean
+  points     Int // points earned (question.points or 0)
+  timeMs     Int
+  createdAt  DateTime @default(now())
+
+  attempt  ExamAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question Question    @relation(fields: [questionId], references: [id])
+
+  @@unique([attemptId, position])
+  @@index([questionId])
+}
+
+model PracticeAnswer {
+  id         Int      @id @default(autoincrement())
+  userId     String
+  questionId Int
+  given      String
+  isCorrect  Boolean
+  timeMs     Int?
+  mode       String // "practice" | "review"
+  createdAt  DateTime @default(now())
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  question Question @relation(fields: [questionId], references: [id])
+
+  @@index([userId, createdAt])
+  @@index([userId, questionId])
+}
+
+// Rolled-up per-user per-question mastery — powers weak-area discovery and
+// smart practice selection without scanning the raw answer log.
+model UserQuestionStat {
+  userId       String
+  questionId   Int
+  seenCount    Int      @default(0)
+  correctCount Int      @default(0)
+  streak       Int      @default(0) // consecutive correct; reset on wrong
+  lastCorrect  Boolean?
+  lastSeenAt   DateTime
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  question Question @relation(fields: [questionId], references: [id])
+
+  @@id([userId, questionId])
+}
+
+// Append-only event log — the analytics foundation. Application state never
+// depends on it; pipelines/aggregations can be built over it later.
+model Event {
+  id        Int      @id @default(autoincrement())
+  userId    String?
+  type      String // e.g. exam.started, exam.finished, question.answered, practice.session
+  payload   String // JSON
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([type, createdAt])
+  @@index([userId, createdAt])
+}
+
+// Cached AI tutor output — generated once per question by a local agent CLI.
+model AiExplanation {
+  questionId Int      @id
+  content    String
+  model      String
+  createdAt  DateTime @default(now())
+
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+}
