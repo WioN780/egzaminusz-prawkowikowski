@@ -1,93 +1,60 @@
-# Egzaminusz Prawkowikowski 🚗💨
+# Egzaminusz Prawkowikowski
 
-> A production-ready Polish Category B driving license exam prep platform featuring official state questions and a high-fidelity WORD examination simulation.
+Polski: [README.pl.md](README.pl.md)
+
+A practice tool for the Polish category B driving theory exam (the WORD test). Vibe-coded against the official government question bank, so you can drill the real questions before sitting the actual exam, complete with the official explanation behind every answer.
 
 ![Egzaminusz Prawkowikowski Dashboard](public/dashboard-preview.png)
 
----
+## What it does
 
-## 🌟 Key Features
+- A full WORD exam simulation: 32 questions (20 basic yes/no, 12 specialist A/B/C), timed like the real thing (35 seconds per basic question, 50 per specialist, 25 minutes total), scored 1 to 3 points per question with a 68/74 pass threshold. Video clips play once and you can't go back to a question you've already answered, same as the real exam.
+- A practice mode that favors questions you haven't seen yet or got wrong recently, with a review view showing the full answer text.
+- A mistake queue: wrong answers keep coming back until you actually get them right.
+- A searchable question bank covering all 3,525 official questions, with their media clips and answer keys attached.
+- A dashboard with a readiness score, pass rate over time, and which topics you're weak on.
+- An AI tutor: ask Claude to explain any question and the answer is grounded in the official explanation and legal basis pulled straight from the database, not a general guess, then cached so it's only generated once per question.
 
-- **High-Fidelity WORD State Exam Simulation**:
-  - **32 Questions**: 20 basic (YES/NO) and 12 specialist (A/B/C) questions.
-  - **Strict Timers**: 25 minutes total (35s per basic question, 50s per specialist question).
-  - **Weighted Scoring**: 1–3 points per question (Passing threshold: **68/74 points**).
-  - Real-world exam rules (single video playback during tests, no returning to answered questions).
-- **Intelligent Practice Engine**:
-  - Spaced practice mode prioritizing unseen questions and recent mistakes.
-  - Interactive navigation (`← Previous` / `Next →`) with full answer text displays in review mode.
-- **Mistake Queue**:
-  - Automatically captures wrong answers for focused review until mastered.
-- **Question Bank Search**:
-  - Browse and search all 3,525 official government questions with media previews and answer keys.
-- **Analytics Dashboard**:
-  - Exam readiness score (0–100%), pass rate charts, bank coverage, and topic accuracy breakdowns.
-- **AI Tutor**:
-  - Instant on-demand AI explanations for any official question, powered by local LLM CLI (`claude -p`). The app constructs prompts containing the question, official correct answer, official explanation, and legal basis from the database to guarantee 100% accurate pedagogical explanations, which are then cached in SQLite.
+## How it's built
 
----
+Next.js 15 (App Router, TypeScript), Tailwind v4 plus some plain CSS, SQLite through Prisma. The AI tutor runs through a local CLI (`claude -p` by default, swappable with the `AI_CLI` env var) instead of an API key. The fiddliest part is the media pipeline: the official videos live inside a multi-gigabyte government zip, so instead of downloading the whole archive there's a hand-rolled zip central-directory parser that range-fetches just the file it needs over HTTP, converts it from WMV to MP4 with ffmpeg on first use, and caches the result.
 
-## 🛠️ Tech Stack
+## Setup
 
-- **Framework**: [Next.js 15](https://nextjs.org/) (App Router, TypeScript)
-- **Styling**: Vanilla CSS + [Tailwind CSS v4](https://tailwindcss.com/)
-- **Database**: [SQLite](https://sqlite.org/) with [Prisma ORM](https://www.prisma.io/)
-- **Media Engine**: Node.js Zlib Zip64 Stream Extractor + FFmpeg (WMV to MP4 conversion)
-
----
-
-## 🚀 Quick Start
-
-### Prerequisites
-- **Node.js** 18+ and **npm**
-- **FFmpeg** (required only for initial one-time WMV to MP4 video conversion)
-
-### Installation & Setup
-
-1. **Clone the repository and install dependencies**:
+1. Clone and install
    ```bash
    git clone https://github.com/wion780/egzaminusz-prawkowikowski.git
    cd egzaminusz-prawkowikowski
    npm install
    ```
-
-2. **Configure environment variables**:
+2. Copy the env file
    ```bash
    cp .env.example .env
    ```
-
-3. **Download official question data**:
-   Download the official driving exam question packages from the [Ministry of Infrastructure website](https://www.gov.pl/web/infrastruktura/prawo-jazdy) and place the downloaded files into the `data/official/` directory.
-
-4. **Initialize database & seed official question bank**:
+3. Download the official question packages from the Ministry of Infrastructure (gov.pl/web/infrastruktura/prawo-jazdy) and put them in `data/official/`.
+4. Set up the database
    ```bash
    npx prisma db push
    npx tsx prisma/seed.ts
    ```
-
-5. **Pre-extract and convert multimedia assets (one-time)**:
+5. Pre-extract and convert the media, one time, needs ffmpeg
    ```bash
    node scripts/preprepare_all_media.mjs
    ```
-
-6. **Start the development server**:
+6. Run it
    ```bash
    npm run dev
    ```
-   Open [http://localhost:3000](http://localhost:3000) in your browser.
+   Open [http://localhost:3000](http://localhost:3000).
 
----
+## Scripts
 
-## 📜 NPM Scripts
+- `npm run dev`: development server
+- `npm run build`: production build
+- `npm start`: production server
+- `npx tsx prisma/seed.ts`: imports the official questions into SQLite
+- `node scripts/preprepare_all_media.mjs`: extracts and converts all 2,653 media files into `public/media/`
 
-- `npm run dev` — Starts the Next.js development server
-- `npm run build` — Compiles the production build
-- `npm start` — Runs the production HTTP server
-- `npx tsx prisma/seed.ts` — Imports official government questions into SQLite
-- `node scripts/preprepare_all_media.mjs` — Extracts and converts all 2,653 media files into `public/media/`
+## License
 
----
-
-## 📄 License
-
-Distributed under the **MIT License**. Official exam questions and media assets are property of the **Ministry of Infrastructure of the Republic of Poland**.
+MIT. The exam questions and media themselves belong to the Ministry of Infrastructure of the Republic of Poland, not to this repo.
